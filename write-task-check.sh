@@ -60,14 +60,15 @@ nonblank "$(section 'Como testar')" || fails+=("seção '## Como testar' ausente
 # 6. Estado: enum de UMA palavra logo após 'Estado:'. 'resolvida'/'concluída'
 # são apelidos de fechada (vocabulário natural em PT, validado pelo uso real).
 # Prosa de status colada NÃO casa, de propósito: o campo é enum para a máquina
-# ler; a história vai para o corpo / Desfecho.
-grep -qiE '^[*]{0,2}Estado:?[*]{0,2}[[:space:]]*(aberta|fechada|resolvida|conclu)' "$F" \
+# ler; a história vai para o corpo / Desfecho. Data entre parênteses no rótulo
+# é aceita ('**Estado (2026-09-13):** fechada'), forma que o uso real produz.
+grep -qiE '^[*]{0,2}Estado[[:space:]]*(\([^)]*\))?:?[*]{0,2}[[:space:]]*(aberta|fechada|resolvida|conclu)' "$F" \
   || fails+=("linha 'Estado:' ausente ou não começa com aberta|fechada|resolvida|concluída (não use prosa de status aqui)")
 
 # 6b. Desfecho: obrigatório SÓ em task fechada/resolvida/concluída (é o que
 # torna o sucesso mensurável). Task aberta não exige.
-if grep -qiE '^[*]{0,2}Estado:?[*]{0,2}[[:space:]]*(fechada|resolvida|conclu)' "$F"; then
-  grep -qiE '^[*]{0,2}Desfecho:?[*]{0,2}[[:space:]]*(pela-task|reinvestiguei|obsoleta|retroativo)' "$F" \
+if grep -qiE '^[*]{0,2}Estado[[:space:]]*(\([^)]*\))?:?[*]{0,2}[[:space:]]*(fechada|resolvida|conclu)' "$F"; then
+  grep -qiE '^[*]{0,2}Desfecho[[:space:]]*(\([^)]*\))?:?[*]{0,2}[[:space:]]*(pela-task|reinvestiguei|obsoleta|retroativo)' "$F" \
     || fails+=("task fechada sem 'Desfecho: pela-task|reinvestiguei|obsoleta|retroativo' (sucesso não-mensurável)")
 fi
 

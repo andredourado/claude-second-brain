@@ -30,6 +30,18 @@ Seguido das **5 seções, com estes títulos exatos** (o check depende deles):
 - `## Como resolver`: passos concretos e **onde** (arquivo/função entre `backticks`), não "investigar X". Se ainda não se sabe onde, a task não está pronta: descubra antes de registrar.
 - `## Como testar`: como saber que acabou: comando a rodar, critério de aceite observável.
 - Linha final `**Estado:** aberta` (vira `fechada` quando resolvida).
+- Linha final `**Aberta em:** YYYY-MM-DD`, a data de hoje, escrita à mão. É o que dá a idade da
+  task. Sem ela, sobra o `mtime` do arquivo, que mente: qualquer edição posterior rejuvenesce a
+  task e apaga o sinal de abandono.
+
+**Duas armadilhas de formato que escondem task fechada de qualquer leitura automática:**
+
+- A linha `Estado:` tem que começar pelo enum (`aberta`/`fechada`/`resolvida`/`concluída`). Prosa
+  colada no rótulo (`**Estado:** parcial, itens 1 e 2 feitos`) não é lida por máquina nenhuma. A
+  história vai no corpo. Data entre parênteses no rótulo é aceita.
+- Vale a última linha `Estado:`/`Desfecho:` do arquivo, não a primeira. Uma task cresce por append,
+  então o status novo vai no fim; um `**Estado:** aberta` velho deixado no meio faz a task aparecer
+  como aberta para sempre.
 
 Depois adicione **um ponteiro de uma linha** no índice `MEMORY.md` da mesma pasta.
 
