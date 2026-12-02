@@ -126,7 +126,7 @@ Pré-requisitos: [Claude Code](https://claude.com/claude-code) instalado, bash e
 
 Atalho: se você clonou este repositório, `./install.sh /caminho/do/seu/projeto` executa os passos 1 a 6 de uma vez (e já copia os arquivos do passo 9). Ainda assim vale ler o passo a passo: ele explica o que cada peça faz e por quê.
 
-Os passos 1 a 7 montam o núcleo. Os passos 8 a 10 são extensões: deixe para depois, adote quando sentir a dor específica que cada uma resolve.
+Os passos 1 a 7 montam o núcleo. Os passos 8 a 11 são extensões: deixe para depois, adote quando sentir a dor específica que cada uma resolve.
 
 ### Passo 1: criar a pasta de diários, fora do git
 
@@ -634,6 +634,59 @@ Quando o sistema estiver rodando bem num projeto, os dois scripts deste reposit�
 
 No repositório do tooling em si, faça a instância local usar **simlinks** de `.claude/commands/` para os arquivos-fonte: editar o comando e testá-lo viram a mesma ação.
 
+### Passo 11 (extensão): memória para agentes remotos
+
+Este passo só serve se você tem **um segundo agente que roda fora da sua máquina** e precisa saber o que o Claude Code sabe: um bot numa VM que investiga alerta de produção, uma rotina que revisa PR, o Claude Code de outro computador. Sem esse leitor, pule: a memória semântica do Passo 8 vive em `~/.claude/projects/<projeto>/memory/`, só na sua máquina, e está bom assim.
+
+O problema que ele resolve: o agente remoto investiga um incidente às 3h da manhã sem saber que aquela tabela tem 3 valores legados, que o deploy daquele serviço é diferente dos outros, ou que a mesma falha já foi diagnosticada mês passado. Tudo isso está na memória semântica, mas numa pasta que só existe no seu disco.
+
+**Por que isto não é a "agregação entre projetos" que morreu (Parte 5).** Aquela juntava diários num repositório central para alguém revisitar, e ninguém revisitava. Aqui o leitor existe e é uma máquina: o agente remoto lê a memória em toda execução. E continua reativo: o sync roda dentro do `/save`, não numa rotina em background.
+
+**A peça: um repositório git privado (o "hub") e o script `sync-memory.sh`.** O hub guarda `memory/<projeto>/` para cada projeto adotante. O script, a cada execução:
+
+1. Faz `pull --rebase` do hub, trazendo o que o agente remoto escreveu.
+2. Para cada projeto, compara a pasta local com a do hub usando como base o último estado sincronizado (merge de 3 vias por arquivo). Arquivo que só um lado mudou é copiado para o outro. Arquivo que os dois lados mudaram é conflito: vence o mais novo, e o perdedor fica salvo ao lado como `<arquivo>.conflito-<sha>`, listado no fim para você revisar.
+3. Faz commit e push do hub.
+
+Quatro decisões de design que custaram caro para aprender:
+
+- **Aditivo: nunca apaga.** Se um lado não tem o arquivo, o script não sabe se ele foi apagado de propósito ou se nunca chegou lá. Propagar deleção é ter um agente remoto com bug apagando a sua memória em silêncio. Apagar memória é ato deliberado: à mão, nos dois lados.
+- **"Mais novo" do lado do hub é a data do commit, não a do arquivo.** O `git pull` carimba a data atual em todo arquivo que traz, então conteúdo velho recém-puxado parece o mais novo e sobrescreve a sua versão local, que era a certa. O script lê a data de autoria do último commit que tocou no arquivo (`git log -1 --format=%at`).
+- **Guard de segredo antes de publicar.** Arquivo com formato de credencial conhecida (chave `sk-`, `AKIA`, token `ghp_`, JWT, chave privada) não sobe para o hub e é listado no fim. O guard pega formato, não intenção: uma senha escrita em texto corrido passa. A regra de verdade é **segredo nunca entra em memória**, só o ponteiro para o arquivo onde ele mora (`.env`, fora do git). O hub é privado, mas continua sendo um repositório com cópias em toda máquina que o clona.
+- **O `_resume.md` vai junto, mas não entra na memória semântica.** Ele sobe para o hub (o agente remoto lê o estado atual do projeto por ali), mas do lado local a fonte dele é `.claude-memory/`. Se uma cópia dele cair dentro de `memory/`, o recall do Claude Code passa a trazer um "estado do projeto" de semanas atrás com cara de fato.
+
+Instalação:
+
+```bash
+# 1. Crie um repositório PRIVADO e vazio no seu GitHub (ou GitLab, Gitea...).
+# 2. Aponte o script para ele (no seu ~/.bashrc):
+export SECOND_BRAIN_HUB_REMOTE="git@github.com:<voce>/<seu-hub-de-memoria>.git"
+
+# 3. Primeira carga, vendo antes o que vai subir:
+./sync-memory.sh --dry-run
+./sync-memory.sh
+```
+
+O script descobre os adotantes como o `propagate.sh` (varredura de `PROJECTS_DIR`, em dois níveis), e recusa rodar se dois projetos têm o mesmo nome de pasta, porque o hub indexa por nome e um apagaria a memória do outro.
+
+Para o sync acontecer sem você lembrar, acrescente ao fim do seu `commands/save.md`, antes do "Após salvar":
+
+```markdown
+**Pass de sincronização: publicar memória no hub.** Se esta sessão escreveu ou alterou memória semântica (ou gerou `_resume.md` novo), rode, best-effort (falha de rede não bloqueia o save, só reporte):
+
+    /caminho/do/claude-second-brain/sync-memory.sh "$PWD"
+
+Se reportar conflito (`*.conflito-*`) ou arquivo barrado por segredo, mostre ao usuário.
+```
+
+**Do lado do agente remoto**, três regras:
+
+1. Ele clona o hub com uma chave só dele (deploy key do repositório), e lê `memory/<projeto>/MEMORY.md` mais os arquivos que o índice aponta antes de começar a trabalhar, do mesmo jeito que o Claude Code faz aqui.
+2. Quando aprende algo durável, ele escreve no **mesmo formato** (um fato por arquivo, frontmatter `name`/`description`/`metadata.type`, uma linha no `MEMORY.md`) e faz commit e push no hub. O próximo `/save` na sua máquina traz o arquivo para a memória local.
+3. Ele nunca apaga nem reescreve arquivo inteiro que não criou: acrescenta. Corrigir fato errado é trabalho seu, na sessão local.
+
+**Teste:** depois da primeira carga, clone o hub em outra pasta, crie `memory/<projeto>/teste-remoto.md` com frontmatter válido e uma linha no `MEMORY.md` de lá, faça commit e push. Rode `./sync-memory.sh <projeto>` e confira que o arquivo apareceu em `~/.claude/projects/<projeto>/memory/`. Depois coloque uma chave falsa no formato `sk-` seguida de 30 letras num arquivo de memória local, rode o sync e confira que ele aparece como "NÃO publicado" e que `git -C ~/.claude/second-brain-memory log --all -p | grep -c sk-` dá 0. Apague os dois arquivos de teste à mão, nos dois lados.
+
 ---
 
 ## Parte 5: o que eu construí, medi e joguei fora
@@ -674,6 +727,8 @@ rm .claude/write-task-check.sh
 **2. Desregistre o hook.** Abra `.claude/settings.json` e remova o bloco `SessionStart` que aponta para o `load-recent.sh` (adicionado no passo 3). Se o arquivo foi criado por este tutorial e não contém mais nada, pode apagar o arquivo inteiro.
 
 **3. Limpe o `.gitignore`** (opcional): remova a linha `.claude-memory/`. Deixar não quebra nada.
+
+**Se você adotou o Passo 11:** tire o pass de sincronização do seu `save.md` (ou apague o comando inteiro, como acima) e decida sobre o hub. O clone local em `~/.claude/second-brain-memory` pode ser apagado; o repositório remoto é uma cópia da sua memória semântica, então apague-o só depois de conferir que nada lá falta na pasta `memory/` local, e revogue a chave do agente remoto.
 
 **4. Decida sobre o conteúdo que o sistema escreveu nas camadas nativas.** Aqui vale a fronteira da tabela da Parte 3: o `CLAUDE.md` e a memória semântica são **padrão do Claude Code** e continuam funcionando normalmente depois da remoção. O que o `/save` escreveu neles (regras promovidas ao `CLAUDE.md`, fatos na pasta `memory/`) é conteúdo seu, não do sistema, e provavelmente vale manter. A exceção são as tasks do `/write-task`: se quiser removê-las, apague os `task-*.md` da pasta de memória do projeto e as linhas correspondentes no `MEMORY.md`.
 

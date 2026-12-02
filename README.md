@@ -34,6 +34,7 @@ claude-second-brain/
 ├── TUTORIAL.md               # o tutorial completo (comece por ele)
 ├── install.sh                # instala num projeto (one-shot)
 ├── propagate.sh              # propaga updates para projetos que já adotaram
+├── sync-memory.sh            # opcional: espelha a memória num hub git para agentes remotos
 ├── hooks/
 │   └── load-recent.sh        # SessionStart: injeta o resumo no contexto
 ├── commands/
