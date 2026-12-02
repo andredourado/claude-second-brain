@@ -66,6 +66,14 @@ Na hora de guardar qualquer informação, uma única pergunta decide a camada:
 
 Errar o destino tem custos assimétricos: mandar fato específico para o contrato incha o arquivo que toda sessão paga para ler; mandar para a memória semântica no máximo custa esperar o assunto aparecer. Na dúvida, memória semântica.
 
+**Exemplo de regra que merece o contrato global: teste vermelho.** Quando um teste reprova, a saída mais barata para o agente é mexer no teste em vez de no código. E ela não deixa rastro, porque a suíte fica verde. Por isso vale escrever como proibição, que funciona melhor que uma orientação genérica do tipo "escreva bons testes", e deixar o critério de exceção na mão do próprio agente, para não virar pedido de aprovação a cada tarefa:
+
+```markdown
+- **Teste vermelho se resolve no CÓDIGO, nunca no teste, e bug se corrige começando por um teste que reprova:** proibido alterar, enfraquecer (assert mais frouxo, mock a mais, tolerância maior), pular (`skip`, `xfail`, `.only`, filtro), comentar ou apagar teste para fazer a suíte passar. A única mudança legítima num teste é quando o comportamento que ele guarda mudou por DECISÃO (do usuário ou da tarefa), e aí o agente decide sozinho, sem pedir aprovação, escrevendo no commit qual decisão mudou o esperado; "o teste estava errado" sem essa decisão nomeada não é motivo, é o defeito sendo escondido. E correção de bug segue a ordem: escrever o teste que reproduz a falha, rodar e VER reprovar, só então mexer no código e ver passar com a suíte inteira verde. Teste escrito depois da correção passa de primeira e não prova que pegaria o defeito.
+```
+
+Ela vai para o contrato, e não para a memória semântica, porque o momento de aplicar (um teste reprovando) aparece no meio de qualquer tarefa, sem que o assunto "testes" tenha surgido na conversa.
+
 ---
 
 ## Parte 3: como as peças se conectam
